@@ -1079,6 +1079,8 @@ export function renderSetup(state) {
     <div class="sa"><span>Your move</span><b>${a.yourMove.length} item${a.yourMove.length === 1 ? '' : 's'}</b></div>
   </div>
 
+  ${renderSetupList(s.setupList, s.setupListSummary)}
+
   <div class="setup-counts">
     ${ORDER.map((k) => `
       <div class="sc${k === 'accepted' ? ' lead' : ''}">
@@ -1208,4 +1210,55 @@ export function outreachSurfacing(sending) {
     banner: live.map((s) => `${s.channel} — ${s.label || s.mode}`).join('; '),
     bannerHint: 'Open prospecting tools below to pause or stop it.',
   };
+}
+
+/**
+ * The owner's setup list, in the order worth doing it (R25.9).
+ *
+ * Sits directly under the six answers, because "what is mine to do" is the
+ * question the rest of the screen exists to support. Every step is generated
+ * from a blocker a real check emitted, so a step vanishes the moment its check
+ * stops failing — it is never a reminder somebody typed in.
+ */
+export function renderSetupList(list, summary) {
+  if (!Array.isArray(list) || !list.length) {
+    return `<section class="slist">
+      <h3 class="jny-h">Your setup list</h3>
+      <div class="note ok">Nothing outstanding. Starting is yours.</div>
+    </section>`;
+  }
+  const todo = list.filter((s) => !s.ownerDecision);
+  const decisions = list.filter((s) => s.ownerDecision);
+
+  return `<section class="slist">
+    <h3 class="jny-h">Your setup list</h3>
+    <div class="note">${esc(summary?.endsWith || '')}</div>
+    <ol class="slist-ol">
+      ${todo.map((s) => `
+        <li class="slist-step eff-${s.effort}">
+          <div class="sl-top">
+            <span class="sl-n">${s.n}</span>
+            <b>${esc(s.youDo)}</b>
+          </div>
+          <div class="sl-meta">
+            <span class="pill sm">${esc(s.channel)}</span>
+            <span class="pill sm ${s.effort <= 1 ? 'ok' : 'warn'}">${esc(s.effortLabel)}</span>
+            ${s.cost ? `<span class="pill sm warn">${esc(s.cost)}</span>` : ''}
+            ${s.blockerCount > 1 ? `<span class="pill sm">clears ${s.blockerCount} checks</span>` : ''}
+          </div>
+          <dl class="sb-detail">
+            <dt>Where</dt><dd>${esc(s.where)}</dd>
+            <dt>What it unlocks</dt><dd>${esc(s.unlocks)}</dd>
+            <dt>How this is checked</dt><dd>${esc(s.howChecked)}</dd>
+          </dl>
+          ${s.blockerCount > 1
+    ? `<details class="sl-covers"><summary>The ${s.blockerCount} checks this clears</summary>
+         <ul>${s.covers.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>`
+    : ''}
+        </li>`).join('')}
+    </ol>
+    ${decisions.length ? `<h4 class="setup-sub">Your standing decisions — nothing to do</h4>
+      <ul class="slist-dec">${decisions.map((s) => `<li>${esc(s.covers[0])}</li>`).join('')}</ul>` : ''}
+    <div class="note sm">${esc(summary?.note || '')}</div>
+  </section>`;
 }

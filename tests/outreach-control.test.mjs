@@ -398,4 +398,96 @@ check('the Contacts loader calls the surfacing', /surfaceOutreachIfSending\(\)/.
 check('which uses the shared decision rather than its own copy',
   /acqMod\.outreachSurfacing/.test(pageSrc), 'two copies of this rule would drift');
 
+
+
+// ---------------------------------------------------------------------------
+section('C16  R25.9 — the setup list is DERIVED, not written by hand');
+// A hand-written list drifts from what the software checks, and then sends the
+// owner off to do something already done — or leaves out the one thing really
+// stopping him. Every step here comes from a blocker a real check just emitted.
+const { buildSetupList, setupListSummary, acquisitionSetup } = await import('../lib/acquisition-setup.js');
+const { EFFORT } = await import('../lib/acquisition-readiness.js');
+const setupAll = await acquisitionSetup({ env: {} });
+const slist = setupAll.setupList;
+
+check('a list was produced', slist.length > 0, `${slist.length} steps`);
+check('every step traces back to a real blocker',
+  slist.every((s) => s.covers.length > 0 && s.covers.every((t) => typeof t === 'string' && t.length > 5)),
+  'a step with no blocker behind it is a reminder somebody typed in');
+const allBlockerTexts = Object.values(setupAll.channels)
+  .flatMap((c) => c.blockers.filter((b) => b.code !== 'outreach-off').map((b) => b.text));
+const covered = slist.flatMap((s) => s.covers);
+check('and every outstanding blocker is covered by exactly one step',
+  allBlockerTexts.every((t) => covered.filter((c) => c === t).length === 1),
+  `${allBlockerTexts.length} blockers, ${covered.length} covered`);
+
+section('C16b  RULE ONE: no duplicates');
+// Three missing Twilio variables are three blockers and ONE errand. A list
+// that asks the owner to open the same account three times teaches him to skim.
+const twilioSteps = slist.filter((s) => /Twilio account/.test(s.youDo));
+check('the three Twilio variables collapse into one step', twilioSteps.length === 1, `${twilioSteps.length} steps`);
+check('and that step says it clears three checks', twilioSteps[0].blockerCount === 3, String(twilioSteps[0].blockerCount));
+check('no two steps ask for the same thing in the same channel',
+  new Set(slist.map((s) => `${s.channel}::${s.youDo}`)).size === slist.length,
+  `${slist.length} steps, ${new Set(slist.map((s) => `${s.channel}::${s.youDo}`)).size} distinct errands`);
+
+section('C16c  RULE TWO: no fiction');
+// A step exists only while its blocker does — not greyed out, not "done",
+// absent — because the check it came from no longer fires.
+const withSecret = buildSetupList({
+  email: { blockers: [{ code: 'no-pricing', text: 'x', youDo: 'Set the price', where: 'w', howChecked: 'h', unlocks: 'u', effort: EFFORT.DASHBOARD, yours: true }] },
+});
+check('a channel with one blocker yields exactly one step', withSecret.length === 1, String(withSecret.length));
+const none = buildSetupList({ email: { blockers: [] }, sms: { blockers: [] }, booking: { blockers: [] } });
+check('and no blockers yields NO steps, not a congratulatory one', none.length === 0, String(none.length));
+check('the switch itself is never a step',
+  !slist.some((s) => /press Start|switch it on/i.test(s.youDo)),
+  'the switch is what the list leads TO, not another chore on it');
+
+section('C16d  the order is the fastest honest route to the first email');
+const actionable = slist.filter((s) => !s.ownerDecision);
+check('email comes before booking and SMS',
+  actionable.findIndex((s) => s.channel === 'email') === 0
+  && actionable.filter((s) => s.channel === 'email').every((s, i, a) => s.n <= a[a.length - 1].n),
+  actionable.map((s) => s.channel).join(','));
+check('within email, dashboard work comes before paid accounts',
+  (() => {
+    const e = actionable.filter((s) => s.channel === 'email').map((s) => s.effort);
+    return e.every((v, i) => i === 0 || e[i - 1] <= v);
+  })(),
+  actionable.filter((s) => s.channel === 'email').map((s) => s.effortLabel).join(' | '),
+  'so four things can be cleared before deciding whether to pay for anything');
+check('a standing decision is never a next action',
+  slist.filter((s) => s.ownerDecision).every((s) => s.n > Math.max(...actionable.map((a) => a.n))),
+  slist.map((s) => `${s.n}${s.ownerDecision ? 'D' : ''}`).join(','));
+check('every step says where, what it unlocks, and how it is checked',
+  slist.every((s) => s.where && s.unlocks && s.howChecked));
+
+section('C16e  the summary counts what is really left');
+const sum = setupListSummary(slist, setupAll.channels);
+check('it counts only actionable steps', sum.total === actionable.length, `${sum.total} vs ${actionable.length}`);
+check('it says how many stand before the first email',
+  /stand between you and the first cold email/.test(sum.endsWith), sum.endsWith);
+check('and how many are free', / free and take/.test(sum.endsWith), sum.endsWith);
+check('it says the list is generated, not typed',
+  /generated from the checks the send path itself runs/.test(sum.note), sum.note);
+
+const doneSum = setupListSummary([], { email: { blockers: [] } });
+check('with nothing left it points at the switch rather than inventing work',
+  /press Start on the email card/.test(doneSum.endsWith), doneSum.endsWith);
+
+section('C16f  it renders, and it is on the screen');
+const html = acq.renderSetupList(slist, sum);
+check('the list renders', /class="slist-ol"/.test(html));
+check('with numbered steps', /class="sl-n">1</.test(html));
+check('the multi-check step offers its detail', /The 3 checks this clears/.test(html));
+check('standing decisions render apart from the numbered work',
+  /standing decisions/i.test(html) && /slist-dec/.test(html));
+check('an empty list says nothing is outstanding',
+  /Nothing outstanding/.test(acq.renderSetupList([], doneSum)));
+check('and the Setup screen actually includes it',
+  /renderSetupList\(s\.setupList, s\.setupListSummary\)/.test(
+    await readFile(new URL('../public/acquisition.js', import.meta.url), 'utf8')),
+  'an orphan renderer is the thing this whole part exists to stop');
+
 done();

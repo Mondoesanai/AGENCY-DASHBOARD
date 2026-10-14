@@ -946,6 +946,25 @@
   .cap-rates td{border-top:0;padding:4px 0}
 }
 
+
+/* The owner's setup list (R25.9). Numbered, single column, cheapest first. */
+.slist{margin:18px 0 6px}
+.slist-ol{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px;counter-reset:none}
+@media(min-width:1000px){.slist-ol{grid-template-columns:repeat(2,1fr)}}
+.slist-step{border:1px solid var(--line,#2a2a2a);border-left-width:3px;border-radius:10px;padding:11px 12px;background:var(--panel,#141414)}
+.slist-step.eff-0,.slist-step.eff-1{border-left-color:var(--ok,#4f9d69)}
+.slist-step.eff-2{border-left-color:var(--warn,#d8a33a)}
+.slist-step.eff-3{border-left-color:var(--line,#2a2a2a)}
+.sl-top{display:flex;gap:9px;align-items:flex-start}
+.sl-top b{flex:1 1 auto;font-size:.9rem;line-height:1.5}
+.sl-n{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.08);font-size:.76rem;font-variant-numeric:tabular-nums}
+.sl-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sl-covers{margin-top:8px}
+.sl-covers summary{cursor:pointer;font-size:.76rem;opacity:.6;min-height:44px;display:flex;align-items:center}
+.sl-covers ul{margin:4px 0 0;padding-left:18px;font-size:.8rem;line-height:1.5}
+.slist-dec{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:7px}
+.slist-dec li{border:1px dashed var(--line,#2a2a2a);border-radius:9px;padding:9px 11px;font-size:.82rem;opacity:.8;line-height:1.55}
+
 </style>
 </head>
 <body>
