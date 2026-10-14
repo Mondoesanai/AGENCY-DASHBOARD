@@ -1010,6 +1010,19 @@ export default async function handler(req, res) {
         reason: (req.body && req.body.reason) || req.query.reason || 'emergency stop from the dashboard',
       }));
     }
+    case 'acq-rate': {
+      // R25.4 — the owner replacing one of my guesses with his own number.
+      // A measured rate is not settable here: it is what happened, not a
+      // setting, and `resolveRate` keeps it ahead of any override anyway.
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
+      const { setRateOverride, clearRateOverride } = await import('../lib/funnel-math.js');
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      if (!body.key) return res.status(400).json({ ok: false, error: 'which rate?' });
+      const out = body.value === null || body.value === ''
+        ? await clearRateOverride(body.key)
+        : await setRateOverride(body.key, body.value, { by: body.by || 'owner' });
+      return res.status(out.ok ? 200 : 400).json(out);
+    }
     case 'acq-audit': {
       const { controlAudit } = await import('../lib/outreach-control.js');
       return res.status(200).json({ ok: true, audit: await controlAudit(req.query.channel || 'email', { limit: Number(req.query.limit) || 50 }) });

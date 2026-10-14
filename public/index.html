@@ -895,6 +895,46 @@
 .note.sm{font-size:.8rem}
 .muted.sm{font-size:.78rem;opacity:.65}
 
+
+/* The journey (R25.4). Numbered, single column, degraded stages obvious. */
+.jny,.cap{margin-top:26px}
+.jny-h{margin:0 0 10px;font-size:1rem}
+.jny-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+@media(min-width:1000px){.jny-list{grid-template-columns:repeat(2,1fr)}}
+.jny-stage{border:1px solid var(--line,#2a2a2a);border-left-width:3px;border-radius:10px;padding:11px 12px;background:var(--panel,#141414)}
+.jny-stage.working{border-left-color:var(--ok,#4f9d69)}
+.jny-stage.degraded{border-left-color:var(--warn,#d8a33a)}
+.jny-stage.blocked{border-left-color:var(--neg,#b4544f)}
+.jny-stage.idle{border-left-color:var(--line,#2a2a2a)}
+.jny-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.jny-top b{flex:1 1 150px;font-size:.92rem}
+.jny-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.08);font-size:.74rem;font-variant-numeric:tabular-nums}
+.jny-what{margin:7px 0 0;font-size:.83rem;line-height:1.55;opacity:.8}
+.jny-foot{margin-top:8px;display:flex;align-items:baseline;gap:7px}
+.jny-count{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+.jny-cm{font-size:.76rem;opacity:.65}
+.jny-trigger{margin-top:7px}
+.jny-trigger code{font-size:.72rem;opacity:.6;word-break:break-word}
+
+.cap-rows{display:grid;gap:7px;margin:12px 0}
+.cap-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 11px;border:1px solid var(--line,#2a2a2a);border-radius:9px;font-size:.87rem}
+.cap-row.lead{border-color:var(--accent,#c8a24a)}
+.cap-opts{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:9px}
+.cap-opts li{border:1px solid var(--line,#2a2a2a);border-radius:9px;padding:10px 11px}
+.cap-rates{width:100%;border-collapse:collapse;margin-top:8px;font-size:.82rem}
+.cap-rates th{text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;opacity:.6;padding:6px 8px 6px 0;font-weight:500}
+.cap-rates td{padding:9px 8px 9px 0;border-top:1px solid var(--line,#2a2a2a);vertical-align:top}
+.cap-rates .btn{min-height:40px}
+/* The rate table is four columns of prose. At phone width it stops being a
+   table and each row becomes a block, which is readable where a 4-col scroll
+   is not. */
+@media(max-width:700px){
+  .cap-rates,.cap-rates tbody,.cap-rates tr,.cap-rates td{display:block;width:100%}
+  .cap-rates thead{display:none}
+  .cap-rates tr{border:1px solid var(--line,#2a2a2a);border-radius:9px;padding:9px 11px;margin-bottom:9px}
+  .cap-rates td{border-top:0;padding:4px 0}
+}
+
 </style>
 </head>
 <body>
@@ -3885,6 +3925,27 @@ function wireAcq(){
       if(j.ok){ toast('Updated.','ok'); }
       else if(j.refused){ toast(j.error||'Refused.','err'); }
       else { toast(j.error||'Could not change it.','err'); }
+      renderAcq();
+    });
+  });
+  // R25.4 — replace one of the planning guesses with your own number.
+  document.querySelectorAll('[data-rate]').forEach((btn)=>{
+    btn.addEventListener('click', async ()=>{
+      const key=btn.dataset.rate;
+      const cur=Number(btn.dataset.cur)||0;
+      const pct=prompt('What should the '+key+' rate be, as a percentage?', String(Math.round(cur*1000)/10));
+      if(pct===null) return;
+      const v=Number(pct)/100;
+      if(!isFinite(v)||v<=0||v>1){ toast('Enter a percentage above 0 and up to 100.','err'); return; }
+      const j=await acqApi('acq-rate',{key,value:v});
+      toast(j.ok?'Updated.':(j.error||'Could not set it.'), j.ok?'ok':'err');
+      renderAcq();
+    });
+  });
+  document.querySelectorAll('[data-rate-clear]').forEach((btn)=>{
+    btn.addEventListener('click', async ()=>{
+      const j=await acqApi('acq-rate',{key:btn.dataset.rateClear,value:null});
+      toast(j.ok?'Back to the default.':(j.error||'Could not reset it.'), j.ok?'ok':'err');
       renderAcq();
     });
   });

@@ -1060,10 +1060,90 @@ export function renderSetup(state) {
     ${['email', 'sms', 'booking'].map((k) => renderChannelCard(s.channels[k])).join('')}
   </div>
 
+  ${renderJourney(s.journey)}
+  ${renderCapacity(s.capacity)}
+
   <div class="setup-stop">
     <button class="btn danger" id="acqEmergencyStop">Emergency stop — all outbound</button>
     <div class="note sm">Stops cold email and SMS immediately. Leaves client revision automation, inbound
       replies and STOP/opt-out processing running, because an emergency stop that also stops honouring
       opt-outs is the opposite of safe.</div>
   </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// The journey, and the capacity arithmetic (R25.4)
+//
+// The pieces of this existed in six places and the shape of it was visible
+// nowhere: which stage somebody is at, which stage is degraded, and what the
+// system can honestly promise today.
+// ---------------------------------------------------------------------------
+
+export const JSTATE_TONE = Object.freeze({
+  working: 'ok', degraded: 'warn', blocked: 'neg', idle: '',
+});
+
+export function renderJourney(j) {
+  if (!j) return '';
+  return `<section class="jny">
+    <h3 class="jny-h">The journey</h3>
+    <div class="note ${j.booking.state === 'working' ? 'ok' : 'warn'}">${esc(j.headline)}</div>
+    <ol class="jny-list">
+      ${j.stages.map((s, i) => `
+        <li class="jny-stage ${s.state}">
+          <div class="jny-top">
+            <span class="jny-n">${i + 1}</span>
+            <b>${esc(s.name)}</b>
+            <span class="pill sm ${JSTATE_TONE[s.state] || ''}">${esc(s.state)}</span>
+          </div>
+          <p class="jny-what">${esc(s.what)}</p>
+          <div class="jny-foot">
+            <span class="jny-count">${s.count === null ? '—' : s.count}</span>
+            <span class="jny-cm">${esc(s.countMeans)}</span>
+          </div>
+          ${s.blockedBy ? `<div class="note neg sm">Blocked by ${esc(s.blockedBy)}.</div>` : ''}
+          <div class="jny-trigger"><code>${esc(s.trigger)}</code></div>
+        </li>`).join('')}
+    </ol>
+  </section>`;
+}
+
+export function renderCapacity(c) {
+  if (!c) return '';
+  return `<section class="cap">
+    <h3 class="jny-h">Capacity, and the numbers behind it</h3>
+    <div class="note warn"><b>${esc(c.verdict)}</b></div>
+    <div class="cap-rows">
+      <div class="cap-row"><span>Four attended calls</span>
+        <b>${c.floor.confirmedBookings} bookings · ${c.floor.previewHours}h</b></div>
+      <div class="cap-row"><span>Six attended calls</span>
+        <b>${c.target.confirmedBookings} bookings · ${c.target.previewHours}h</b></div>
+      <div class="cap-row lead"><span>Hours you actually have</span>
+        <b>${c.capacity.hoursPerWeek}h — ${c.capacity.previewsPerWeek} previews a week</b></div>
+    </div>
+    ${c.options.length ? `<h4 class="setup-sub">Three ways out</h4>
+      <ul class="cap-opts">${c.options.map((o) => `<li>
+        <b>${esc(o.option)}</b>
+        <div class="sb-do"><b>Needs:</b> ${esc(o.requires)}</div>
+        <div class="muted sm">Unlocks ${esc(o.unlocks)} · Risk: ${esc(o.risk)}</div>
+      </li>`).join('')}</ul>` : ''}
+
+    <h4 class="setup-sub">The rates this is built on</h4>
+    <table class="cap-rates">
+      <thead><tr><th>Rate</th><th>Assumed</th><th>Observed</th><th></th></tr></thead>
+      <tbody>${c.rates.map((r) => `<tr>
+        <td><b>${esc(r.key)}</b><div class="muted sm">${esc(r.definition)}</div></td>
+        <td><b>${esc(r.inUsePercent)}</b>
+          <div class="pill sm ${r.label === 'MEASURED' ? 'ok' : 'warn'}">${esc(r.label)}</div>
+          ${r.overridden ? `<div class="muted sm">default ${esc(r.defaultPercent)}</div>` : ''}</td>
+        <td>${r.observed == null ? '<span class="muted">—</span>' : `${Math.round(r.observed * 1000) / 10}%`}
+          <div class="muted sm">${esc(r.observedNote)}</div></td>
+        <td>${r.editable
+          ? `<button class="btn sm ghost" data-rate="${esc(r.key)}" data-cur="${r.inUse}">Change</button>
+             ${r.overridden ? `<button class="btn sm ghost" data-rate-clear="${esc(r.key)}">Reset</button>` : ''}`
+          : '<span class="muted sm">measured</span>'}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <div class="note sm">${esc(c.note)}</div>
+  </section>`;
 }
