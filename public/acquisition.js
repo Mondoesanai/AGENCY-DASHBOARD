@@ -1034,7 +1034,7 @@ export function renderSetup(state) {
   if (!s) return '<div class="loading">Reading the setup…</div>';
   const a = s.answers;
   const counts = s.counts;
-  const ORDER = ['accepted', 'queued', 'refused', 'bounced', 'suppressed', 'replied', 'simulated'];
+  const ORDER = ['accepted', 'refused', 'suppressed', 'bounced', 'softBounced', 'complained', 'replied', 'simulated'];
 
   return `
   <div class="setup-answers">
@@ -1049,7 +1049,7 @@ export function renderSetup(state) {
   <div class="setup-counts">
     ${ORDER.map((k) => `
       <div class="sc${k === 'accepted' ? ' lead' : ''}">
-        <div class="sc-n">${counts[k].value === null ? '—' : counts[k].value}</div>
+        <div class="sc-n">${counts[k].value === null ? (counts[k].counted === false ? '<span class="sc-nc">not counted</span>' : '—') : counts[k].value}</div>
         <div class="sc-k">${k}</div>
         <div class="sc-m">${esc(counts[k].means)}</div>
       </div>`).join('')}

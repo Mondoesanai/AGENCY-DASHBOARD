@@ -157,4 +157,56 @@ check('and each states its own denominator',
   cap.rates.every((r) => /÷/.test(r.definition)),
   cap.rates.map((r) => r.definition).join(' | ').slice(0, 120));
 
+
+
+// ---------------------------------------------------------------------------
+section('K6  every counter on the screen is one something really writes');
+// R25.6 — the first version of this screen invented six key names
+// ('funnel:provider-accepted' and friends) that nothing anywhere writes. Every
+// one would have read 0 for ever: correct today, because nothing has sent, and
+// silently wrong the moment anything did.
+import { COUNTERS, sendCounts } from '../lib/acquisition-setup.js';
+import { FUNNEL } from '../lib/funnel.js';
+import { DELIVERY_EVENTS } from '../lib/outreach-email.js';
+
+const srcFiles = ['lib/outreach-email.js', 'lib/campaign-runner.js', 'lib/bookings.js',
+  'lib/preview-request.js', 'lib/funnel.js', 'lib/previews.js'];
+const { readFile } = await import('node:fs/promises');
+const allSrc = (await Promise.all(srcFiles.map((f) =>
+  readFile(new URL(`../${f}`, import.meta.url), 'utf8').catch(() => '')))).join('\n');
+
+for (const [name, def] of Object.entries(COUNTERS)) {
+  if (!def.key) {
+    check(`${name} is honestly declared as NOT counted`,
+      def.writtenBy === null || def.alwaysZero === true,
+      'a counter with no writer must say so, not show 0');
+    continue;
+  }
+  // The funnel keys are written as `funnel:${event}` from the FUNNEL vocabulary,
+  // so the event name is what appears in source, not the full key.
+  const bare = def.key.replace(/^funnel:/, '');
+  const isFunnelEvent = Object.values(FUNNEL).includes(bare);
+  // delivery counters are written as `delivery:count:${type}`, so the literal
+  // key never appears -- match the family plus a real event name instead.
+  const dm = def.key.match(/^delivery:count:(.+)$/);
+  const isDelivery = !!dm && allSrc.includes('delivery:count:')
+    && (Object.values(DELIVERY_EVENTS).includes(dm[1]) || allSrc.includes(def.key));
+  check(`${name} (${def.key}) is really written somewhere`,
+    isFunnelEvent || isDelivery || allSrc.includes(def.key),
+    isFunnelEvent ? `FUNNEL event "${bare}"` : isDelivery ? `delivery event "${dm[1]}"` : def.key);
+  check(`and ${name} names what writes it`, !!def.writtenBy, String(def.writtenBy));
+}
+
+section('K6b  an uncounted thing renders as "not counted", never as zero');
+const c = await sendCounts();
+check('replies are marked uncounted', c.replied.counted === false && c.replied.value === null,
+  JSON.stringify(c.replied));
+check('and accepted IS counted', c.accepted.counted === true, JSON.stringify(c.accepted));
+check('simulated is always zero and says why',
+  c.simulated.value === 0 && /[Nn]ever counted as sent/.test(c.simulated.means), c.simulated.means);
+check('no two counters share a key',
+  new Set(Object.values(COUNTERS).filter((d) => d.key).map((d) => d.key)).size
+    === Object.values(COUNTERS).filter((d) => d.key).length,
+  'two names over one number is how a figure gets double-counted');
+
 done();
