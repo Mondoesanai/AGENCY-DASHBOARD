@@ -255,4 +255,23 @@ check('and the advice names a channel matching where it is emitted',
   && OWNER_ACTIONS['google-freebusy'].channel === CHANNEL.BOOKING,
   'advice filed under the wrong channel shows on the wrong card');
 
+
+
+// ---------------------------------------------------------------------------
+section('C13  every new control endpoint sits BEHIND the password gate');
+// These endpoints start sending, stop sending, and change the planning rates.
+// One of them landing above the `authed(req)` line would put the outreach
+// switch on the public internet.
+const { readFile } = await import('node:fs/promises');
+const adminSrc = await readFile(new URL('../api/admin.js', import.meta.url), 'utf8');
+const gateAt = adminSrc.indexOf('if (!authed(req)) return res.status(401)');
+check('the gate exists', gateAt > 0, String(gateAt));
+for (const name of ['acq-setup', 'acq-control', 'acq-designated', 'acq-stop', 'acq-audit', 'acq-rate', 'acq-verify-step']) {
+  const at = adminSrc.indexOf(`case '${name}'`);
+  check(`?do=${name} is defined after the gate`, at > gateAt, `case at ${at}, gate at ${gateAt}`);
+}
+check('and the emergency stop accepts GET as well as POST',
+  /case 'acq-stop'[\s\S]{0,400}req\.query\.by/.test(adminSrc),
+  'the one time you need a stop is the time a POST helper has broken');
+
 done();
