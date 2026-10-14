@@ -345,4 +345,57 @@ check('and removing them asks first',
   /data-dsg-clear[\s\S]{0,300}confirm\(/.test(pageSrc),
   'clearing the list silently disables test mode');
 
+
+
+// ---------------------------------------------------------------------------
+section('C15  R25.8 — prospecting surfaces itself when it is actually sending');
+// THE CAUSE, NAMED. The earlier report that "a real click on Open prospecting
+// tools does not navigate at 390px" was WRONG, and the browser says so: with
+// the disclosure opened first — which is what a person does, because the
+// summary is the only visible part — the click reaches Acquisition at both
+// 390px and 1440px.
+//
+// What misled the probe is worth recording, because it will mislead the next
+// one: a button inside a CLOSED <details> still reports a plausible
+// 179x44 box with `display: inline-block` and `visibility: visible`. It looks
+// clickable to any geometry check. It simply is not the element at those
+// coordinates, so a coordinate click lands on whatever is.
+//
+// The real problem underneath is placement, not wiring: the emergency stop
+// should not be two taps deep behind the word "Advanced" while outreach is
+// running.
+const quiet = acq.outreachSurfacing([]);
+check('with nothing sending it stays collapsed', quiet.open === false, JSON.stringify(quiet));
+check('and keeps its ordinary name', /^Advanced/.test(quiet.summary), quiet.summary,
+  'prospecting answers no everyday question, so burying it is correct while it is idle');
+check('with no banner', quiet.banner === null);
+
+const live = acq.outreachSurfacing([{ channel: 'email', mode: 'designated-test', label: 'Test mode — nominated recipients only' }]);
+check('with email sending it opens itself', live.open === true, JSON.stringify(live).slice(0, 120));
+check('and the summary says to open it to STOP', /SENDING/.test(live.summary) && /stop it/.test(live.summary), live.summary);
+check('naming the channel and the mode', /email/.test(live.banner) && /Test mode/.test(live.banner), live.banner);
+
+const both = acq.outreachSurfacing([
+  { channel: 'email', mode: 'running', label: 'Running' },
+  { channel: 'sms', mode: 'pilot', label: 'Limited pilot' },
+]);
+check('two channels are both named', /email/.test(both.banner) && /sms/.test(both.banner), both.banner);
+
+check('a malformed answer is treated as nothing sending, for PRESENTATION only',
+  acq.outreachSurfacing(null).open === false && acq.outreachSurfacing([{}]).open === false,
+  'this changes a disclosure, never a gate — the send path has its own checks');
+
+section('C15b  the cheap endpoint exists and does not compute readiness');
+check('?do=acq-sending is defined after the auth gate',
+  adminSrc.indexOf("case 'acq-sending'") > gateAt);
+check('it reads the control only, with no provider calls',
+  /case 'acq-sending'[\s\S]{0,700}getControl[\s\S]{0,300}SENDING_MODES/.test(adminSrc)
+  && !/case 'acq-sending'[\s\S]{0,700}liveBlockers/.test(adminSrc),
+  'arriving at Contacts must not pay for three readiness computations and a Google token exchange');
+
+section('C15c  the page is really wired to it');
+check('the Contacts loader calls the surfacing', /surfaceOutreachIfSending\(\)/.test(pageSrc));
+check('which uses the shared decision rather than its own copy',
+  /acqMod\.outreachSurfacing/.test(pageSrc), 'two copies of this rule would drift');
+
 done();

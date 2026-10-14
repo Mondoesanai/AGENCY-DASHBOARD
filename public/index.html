@@ -3619,6 +3619,32 @@ async function loadContactStatus(){
   try{ CS_REVIEW=await acqApi('invite-review'); }catch{ CS_REVIEW=null; }
   CS_BUSY=false;
   renderContactStatus();
+  surfaceOutreachIfSending();
+}
+
+/* R25.8 — prospecting sits behind a collapsed "Advanced" disclosure inside
+   Contacts, which is correct while nothing is sending: it answers no everyday
+   question. It is the wrong place for it the moment outreach IS sending,
+   because that is when the owner needs the emergency stop, often on a phone,
+   often in a hurry. So the disclosure opens itself and says what is running —
+   and goes back to being quiet when nothing is. */
+async function surfaceOutreachIfSending(){
+  const d=document.querySelector('#view-contacts details.adv');
+  if(!d||!acqMod||!acqMod.outreachSurfacing) return;
+  const sum=d.querySelector('summary'); if(!sum) return;
+  let j=null;
+  try{ j=await acqApi('acq-sending'); }catch{ j=null; }
+  // An unreadable answer is treated as "nothing is sending" for PRESENTATION
+  // only -- it never implies anything is safe. The send path has its own gates.
+  const view=acqMod.outreachSurfacing((j&&j.ok&&j.sending)||[]);
+  const old=d.querySelector('.adv-live'); if(old) old.remove();
+  sum.textContent=view.summary;
+  if(!view.banner) return;
+  d.open=true;
+  const warn=document.createElement('div');
+  warn.className='note neg adv-live';
+  warn.innerHTML='<b>'+esc(view.banner)+'</b><br />'+esc(view.bannerHint);
+  sum.insertAdjacentElement('afterend', warn);
 }
 
 function renderContactStatus(){

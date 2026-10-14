@@ -1023,6 +1023,22 @@ export default async function handler(req, res) {
         : await setRateOverride(body.key, body.value, { by: body.by || 'owner' });
       return res.status(out.ok ? 200 : 400).json(out);
     }
+    case 'acq-sending': {
+      // R25.8 — "is anything sending right now?", and nothing else.
+      //
+      // Deliberately separate from `acq-setup`: this is read on arriving at
+      // Contacts, and that screen must not pay for three readiness
+      // computations and a Google token exchange to answer one question. Two
+      // key reads, no provider calls.
+      const { getControl, SENDING_MODES, MODE_LABEL } = await import('../lib/outreach-control.js');
+      const { CHANNEL } = await import('../lib/acquisition-readiness.js');
+      const out = [];
+      for (const ch of [CHANNEL.EMAIL, CHANNEL.SMS]) {
+        const c = await getControl(ch);
+        if (SENDING_MODES.includes(c.mode)) out.push({ channel: ch, mode: c.mode, label: MODE_LABEL[c.mode] || c.mode });
+      }
+      return res.status(200).json({ ok: true, sending: out });
+    }
     case 'acq-audit': {
       const { controlAudit } = await import('../lib/outreach-control.js');
       return res.status(200).json({ ok: true, audit: await controlAudit(req.query.channel || 'email', { limit: Number(req.query.limit) || 50 }) });

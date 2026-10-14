@@ -1180,3 +1180,32 @@ export function renderCapacity(c) {
     <div class="note sm">${esc(c.note)}</div>
   </section>`;
 }
+
+/**
+ * How the Contacts screen should present prospecting right now (R25.8).
+ *
+ * Prospecting sits behind a collapsed "Advanced" disclosure inside Contacts,
+ * and that is correct while nothing is sending: it answers no everyday
+ * question. It is the wrong place for it the moment outreach IS sending,
+ * because that is when the owner wants the emergency stop — often on a phone,
+ * often in a hurry, and two taps deep behind a word like "Advanced" is too far.
+ *
+ * Pure on purpose: the page applies this to the DOM, and a test can check the
+ * decision without one.
+ */
+export function outreachSurfacing(sending) {
+  const live = Array.isArray(sending) ? sending.filter((s) => s && s.channel) : [];
+  if (!live.length) {
+    return {
+      open: false,
+      summary: 'Advanced — prospecting, campaigns and targeting',
+      banner: null,
+    };
+  }
+  return {
+    open: true,
+    summary: 'Outreach is SENDING — open prospecting to stop it',
+    banner: live.map((s) => `${s.channel} — ${s.label || s.mode}`).join('; '),
+    bannerHint: 'Open prospecting tools below to pause or stop it.',
+  };
+}
