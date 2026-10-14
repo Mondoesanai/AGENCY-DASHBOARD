@@ -630,6 +630,27 @@ The owner's personal/unrelated mail is never labelled. `iw-processed` stays hidd
 
   The fourth is not a defect and is worth recording as such: removing the reconciliation skip did not let a second message out, because `maySend`'s already-sent check catches it independently. Removing **both** fails the test, so the property is genuinely covered — two guards, not one weak one.
 
+### Part 25 — Operable outreach (owner addendum, 2026-10-14)
+
+**Standing constraints for this part:** outreach stays OFF, no prospect is contacted,
+no account is opened and no credential is entered. **Nothing is pushed** — in this
+repository a push starts a production deployment, and the owner wants the switch and
+the setup path reviewed before that release. Client revision automation keeps working
+throughout.
+
+| ID | Item | Why it matters | Pri | Blocked by | Done when | ✓ |
+|---|---|---|---|---|---|---|
+| R25.1 | Acquisition **Setup** screen: per-channel lifecycle stage, and every blocker carrying what the owner does, where, how the software checks it, what it unlocks | A flat list of refusals reads as a bug report about somebody else's work, when most entries are a five-minute account action | **P1** | none | Three channel cards render with stage, mode, proof state and annotated blockers; every code a readiness check emits is documented, asserted by a test rather than by looking | `[x]` |
+| R25.2 | Owner-only start / pause / stop, per channel, with readiness re-validated at the control, at each run and at each send | Until now nothing could move the switch but editing the key/value store by hand. A UI state change must never be able to make an unready send possible | **P1** | none | Three validations exist and each one, removed in turn, turns checks red. Audit records who, when, from, to and why. Email and SMS are independent | `[x]` |
+| R25.3 | Designated-recipient test mode and a capped pilot mode | A test send is a REAL send. Anything that reads as a simulation is how somebody gets emailed by accident | **P1** | R25.2 | Test mode refuses every address not on the nominated list and labels permitted ones as real; pilot is capped 25 total / 5 a day and pauses itself on the last one | `[x]` |
+| R25.4 | The customer journey on one screen, with booking language derived from the Google capability | Calling a request "booked" is how two people get promised the same hour | **P1** | none | Seven stages with their real production triggers; without `calendar.freebusy` the result reads "call request — NOT a confirmed booking" | `[x]` |
+| R25.5 | Audit the PageSpeed-based claim: store URL, date, device, exact finding, lab-vs-field; open only on findings that reproduce | Every audit here is lab data from one mobile run. Lighthouse timings move by seconds between runs; opening on one is how you get corrected in the first reply | **P1** | none | Only binary markup checks may open a message; scores and vitals cannot. The composed body is asserted to make none of the three forbidden claims | `[x]` |
+| R25.6 | Count provider-accepted sends apart from queued, refused, suppressed, bounced and simulated, from keys something really writes | A counter nothing writes reads 0 for ever — correct today, silently wrong the moment anything sends | **P1** | none | Every counter names the key and the writer; a counter with no writer renders "not counted", never 0; a test fails if a listed key has no writer | `[x]` |
+| R25.7 | A form on the Setup screen for nominating test recipients | `?do=acq-designated` exists with no way to reach it, so test mode cannot be entered from the dashboard at all — the mode is unreachable in practice | **P2** | R25.3 | Recipients can be set and cleared from the Setup screen, shown back, and the control refuses test mode while the list is empty | `[ ]` |
+| R25.8 | Prospecting unreachable on a phone: a real click on "Open prospecting tools" does not navigate at 390px, while `IWgo('acquisition')` does | The Setup screen is the one the owner opens when something is wrong, and that happens on a phone. If the only route to it is broken there, the emergency stop is unreachable too | **P2** | none | A real mouse click at 390px reaches the Acquisition section, proven in the browser, with the cause named rather than worked around | `[ ]` |
+| R25.9 | The owner's ordered account-setup list, generated from the live blockers rather than written by hand | A hand-written list drifts from what the software actually checks, and then sends the owner to do something that was already done | **P2** | R25.1 | One ordered list, derived from the same codes the send path consults, with no duplicated or fictional entries, reachable from the dashboard | `[ ]` |
+
+
 ### Part 13 — Business-card relationships and first-class SMS (owner addendum, 2026-10-05)
 
 | Req | Task | State |
