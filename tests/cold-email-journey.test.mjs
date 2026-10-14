@@ -42,6 +42,14 @@ async function setSwitch(active) {
   const cur = raw ? JSON.parse(raw) : {};
   cur.outreach = { ...(cur.outreach || {}), active: !!active };
   await store.set('settings:business', JSON.stringify(cur));
+  // The R25.2 control, written directly. setControl() validates readiness and
+  // would refuse to switch on while a blocker stands -- which is the point of
+  // it. These checks need the state AFTER a valid activation, so that the
+  // run-level and per-recipient re-validations are the things being tested.
+  await store.set('outreach:control:email', JSON.stringify({
+    channel: 'email', mode: active ? 'running' : 'off', since: Date.now(),
+    by: 'test', reason: 'fixture', pilot: { total: 25, sent: 0 }, designatedRecipients: [],
+  }));
 }
 const WED = Date.UTC(2026, 9, 7, 19, 0); // Wednesday 14:00 US Central — inside the window
 
@@ -133,7 +141,10 @@ const countingFetch = async () => { calls++; return { ok: true, status: 200, jso
 
 const off = await runCampaignSends(offCampaign.id, { now: WED, fetchImpl: countingFetch });
 check('it refuses', off.ok === false, JSON.stringify(off).slice(0, 160));
-check('and says the switch is off', off.switchOff === true && /switched off/.test(off.reason), off.reason);
+check('and says the switch is off, naming the channel',
+  off.switchOff === true && /switched off/.test(off.reason) && /email/.test(off.reason),
+  off.reason,
+  'email and SMS are separate switches, so a refusal must say which one');
 check('NO provider call was made', calls === 0, `${calls} fetches`);
 check('and nothing was marked sent',
   (await getMember(offCampaign.id, pat.id)).sentSteps.length === 0);
@@ -154,17 +165,22 @@ const sam = await prospectContact('Sam Ortiz', 'Metroplex Floors', 'sam@metrople
 await seedAudit(sam);
 await addMember(noProv.id, sam, { startAt: WED });
 
+// R25.2 -- the switch says RUNNING and the credential is gone. The run-level
+// re-validation is what has to catch this, because flipping a switch and a
+// cron firing are hours apart and a key can be revoked in between.
 const disconnected = await runCampaignSends(noProv.id, { now: WED, env: {}, fetchImpl: countingFetch });
-check('the run itself completes', disconnected.ok === true, JSON.stringify(disconnected).slice(0, 160));
-check('it attempted the member', disconnected.attempted === 1, `${disconnected.attempted}`);
-check('and the outcome is a refusal, not a failure',
-  disconnected.results[0].outcome === RUN_OUTCOME.REFUSED, JSON.stringify(disconnected.results[0]));
+check('the run refuses', disconnected.ok === false, JSON.stringify(disconnected).slice(0, 140));
+check('as NOT READY rather than as switched off',
+  disconnected.notReady === true && disconnected.switchOff !== true,
+  JSON.stringify({ notReady: disconnected.notReady, switchOff: disconnected.switchOff }),
+  'the owner did switch it on; what changed is the readiness, and the message must say so');
+check('it attempted nobody', disconnected.attempted === 0, `${disconnected.attempted}`);
+const blockerText = (disconnected.blockers || []).map((b) => b.text).join(' ');
 check('naming the exact missing credential',
-  /INSTANTLY_API_KEY/.test(disconnected.results[0].reason || ''),
-  (disconnected.results[0].reason || '').slice(0, 120),
+  /INSTANTLY_API_KEY/.test(blockerText), blockerText.slice(0, 120),
   'an owner who reads "provider error" goes looking in the wrong place, and may go and buy something');
 check('and refusing to reuse the client-report sender',
-  /Resend cannot be used/.test(disconnected.results[0].reason || ''),
+  /Resend cannot be used/.test(blockerText),
   'prospecting must never route through the account that delivers paying clients their reports');
 check('the step is NOT marked sent',
   (await getMember(noProv.id, sam.id)).sentSteps.length === 0,
@@ -441,7 +457,7 @@ section('J8  NEGATIVE CONTROLS — these checks can fail');
 // refuses everything.
 check('the connected journey really did reach a provider', sent.length > 0, `${sent.length} provider calls in total`);
 check('and the disconnected one really did not',
-  disconnected.results[0].outcome === RUN_OUTCOME.REFUSED
+  disconnected.ok === false && disconnected.attempted === 0
   && run.results[0].outcome === RUN_OUTCOME.SENT,
   'the same function, two environments, two different outcomes');
 check('a draft campaign sends nothing even with everything connected',

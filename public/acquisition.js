@@ -13,6 +13,7 @@
 // Render functions are pure (state in, HTML out) so they can be tested in node.
 
 export const TABS = Object.freeze([
+  { id: 'setup', label: 'Setup' },
   { id: 'contacts', label: 'Contacts' },
   { id: 'intake', label: 'Add contacts' },
   { id: 'prospects', label: 'Prospects' },
@@ -711,6 +712,7 @@ export function renderInbox(state) {
 }
 
 export function renderBody(tab, state) {
+  if (tab === 'setup') return renderSetup(state);
   if (tab === 'inbox') return renderInbox(state);
   if (tab === 'contacts') return renderContacts(state);
   if (tab === 'intake') return renderIntake(state);
@@ -908,4 +910,160 @@ export function renderSms(state) {
     <p class="note faint">Costs to expect when it is connected: a one-time brand registration fee, a per-campaign
       vetting fee, a monthly campaign fee, per-segment message pricing and carrier fees on top. These are the
       provider's published figures and must be re-checked before registering — this dashboard cannot verify a price.</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// Setup (R25.1/25.3) — "what is running, what is blocked, what is mine"
+//
+// The old readiness panel was a list of sentences. It said why nothing could
+// send and nothing else: not what to do, not where, not how the software would
+// know it had been done, not what it would unlock. So every blocker read like a
+// bug report about work somebody else owed, when most of them are a five-minute
+// account action.
+//
+// Three cards, one per channel, because email, SMS and booking have different
+// laws, different providers and different consent models. They never share a
+// switch and they never share a verdict.
+// ---------------------------------------------------------------------------
+
+export const STAGE_TONE = Object.freeze({
+  'engineering-ready': 'warn',
+  'needs-account': 'warn',
+  'local-verified': 'warn',
+  'designated-verified': '',
+  'pilot-permitted': '',
+  running: 'ok',
+  'paused-or-blocked': 'neg',
+});
+
+export const CHANNEL_TITLE = Object.freeze({
+  email: 'Cold email',
+  sms: 'SMS',
+  booking: 'Booking a call',
+});
+
+/** One blocker, as a thing the owner can act on rather than a complaint. */
+export function renderBlocker(b) {
+  return `<li class="setup-blocker${b.yours ? '' : ' theirs'}">
+    <div class="sb-head">
+      <span class="pill sm ${b.yours ? 'warn' : ''}">${b.yours ? 'yours' : 'the system'}</span>
+      <b>${esc(b.text)}</b>
+    </div>
+    <div class="sb-do"><b>Do:</b> ${esc(b.youDo)}</div>
+    <details class="sb-more">
+      <summary>Where, how it is checked, what it unlocks</summary>
+      <dl class="sb-detail">
+        <dt>Where</dt><dd>${esc(b.where)}</dd>
+        <dt>How this is checked</dt><dd>${esc(b.howChecked)}</dd>
+        <dt>What it unlocks</dt><dd>${esc(b.unlocks)}</dd>
+        ${b.cost ? `<dt>Cost</dt><dd>${esc(b.cost)}</dd>` : ''}
+      </dl>
+    </details>
+    ${b.documented ? '' : '<div class="note warn sm">Not written up yet — the text above is what the send path itself reports.</div>'}
+  </li>`;
+}
+
+/**
+ * The start/stop controls for one channel.
+ *
+ * When anything is outstanding there is no start button at all, and the panel
+ * says plainly that the button is not what decides. A disabled-looking control
+ * that would have worked is worse than no control.
+ */
+export function renderChannelControls(c) {
+  const blocking = c.blockers.filter((b) => b.code !== 'outreach-off').length;
+  if (blocking) {
+    return `<div class="note">Starting is unavailable until the ${blocking} item${blocking === 1 ? '' : 's'} above
+      ${blocking === 1 ? 'is' : 'are'} done. The server re-checks this when you press it, and again before every
+      single message — the button is not what decides.</div>`;
+  }
+  if (c.channel === 'booking') {
+    return '<div class="note">Booking has no switch: it works whenever Google can be read.</div>';
+  }
+  const running = c.sending;
+  return `<div class="setup-controls">
+    ${running
+    ? `<button class="btn sm" data-ctl="paused" data-ch="${c.channel}">Pause</button>`
+    : `<button class="btn sm" data-ctl="designated-test" data-ch="${c.channel}">Start test mode</button>
+         <button class="btn sm" data-ctl="pilot" data-ch="${c.channel}">Start limited pilot</button>
+         <button class="btn sm primary" data-ctl="running" data-ch="${c.channel}">Start sending</button>`}
+    <button class="btn sm danger" data-ctl="off" data-ch="${c.channel}">Stop now</button>
+  </div>
+  <div class="note sm">Test mode sends <b>real messages</b> to the addresses you nominate, and refuses everyone
+    else. It is not a simulation.</div>`;
+}
+
+export function renderChannelCard(c) {
+  const blocking = c.blockers.filter((b) => b.code !== 'outreach-off');
+  return `<section class="setup-card">
+    <header class="setup-head">
+      <h3>${esc(CHANNEL_TITLE[c.channel] || c.channel)}</h3>
+      <span class="pill sm ${STAGE_TONE[c.stage] || ''}">${esc(c.stageLabel)}</span>
+    </header>
+    <p class="setup-meaning">${esc(c.stageMeaning)}</p>
+    <div class="setup-now">
+      <b>Right now:</b> ${esc(c.modeLabel)} — ${esc(c.modeMeaning)}
+      ${c.changedBy ? `<div class="muted sm">set by ${esc(c.changedBy)}${c.reason ? `: ${esc(c.reason)}` : ''}</div>` : ''}
+    </div>
+    <div class="setup-verif ${c.verification.designatedComplete ? '' : 'warn'}">
+      <b>Proven?</b> ${esc(c.verification.note)}
+    </div>
+    ${blocking.length
+    ? `<h4 class="setup-sub">${blocking.length} thing${blocking.length === 1 ? '' : 's'} outstanding</h4>
+         <ul class="setup-blockers">${blocking.map(renderBlocker).join('')}</ul>`
+    : '<div class="note ok">Nothing outstanding.</div>'}
+    ${renderChannelControls(c)}
+    ${c.designatedRecipients && c.designatedRecipients.length
+    ? `<div class="note sm">Test recipients: ${c.designatedRecipients.map(esc).join(', ')}</div>` : ''}
+    ${c.productionTrigger
+    ? `<details class="setup-trigger"><summary>Where this runs from</summary><dl>${
+      Object.entries(c.productionTrigger).map(([k, v]) => `<dt>${esc(k)}</dt><dd><code>${esc(v)}</code></dd>`).join('')
+    }</dl></details>` : ''}
+  </section>`;
+}
+
+export function renderSetup(state) {
+  if (state.loading) return '<div class="loading">Reading the setup…</div>';
+  if (state.setupError) {
+    return `<div class="note neg"><b>Could not read the setup.</b> ${esc(state.setupError)}
+      <br />Treat this as unknown, not as ready — nothing sends either way, because every send is
+      refused server-side unless its own checks pass.
+      <button class="btn sm ghost" data-retry="setup">Try again</button></div>`;
+  }
+  const s = state.setup;
+  if (!s) return '<div class="loading">Reading the setup…</div>';
+  const a = s.answers;
+  const counts = s.counts;
+  const ORDER = ['accepted', 'queued', 'refused', 'bounced', 'suppressed', 'replied', 'simulated'];
+
+  return `
+  <div class="setup-answers">
+    <div class="sa"><span>What is running?</span><b>${esc(a.whatIsRunning)}</b></div>
+    <div class="sa"><span>What is blocked?</span><b>${esc(a.whatIsBlocked)}</b></div>
+    <div class="sa"><span>Real messages out</span><b>${esc(a.realMessagesOut)}</b></div>
+    <div class="sa"><span>Any replies?</span><b>${esc(a.anyReplies)}</b></div>
+    <div class="sa"><span>Last lead</span><b>${esc(a.lastLead)}</b></div>
+    <div class="sa"><span>Your move</span><b>${a.yourMove.length} item${a.yourMove.length === 1 ? '' : 's'}</b></div>
+  </div>
+
+  <div class="setup-counts">
+    ${ORDER.map((k) => `
+      <div class="sc${k === 'accepted' ? ' lead' : ''}">
+        <div class="sc-n">${counts[k].value === null ? '—' : counts[k].value}</div>
+        <div class="sc-k">${k}</div>
+        <div class="sc-m">${esc(counts[k].means)}</div>
+      </div>`).join('')}
+  </div>
+  <div class="note sm">These are never added together. Only <b>accepted</b> means a message really went out.</div>
+
+  <div class="setup-grid">
+    ${['email', 'sms', 'booking'].map((k) => renderChannelCard(s.channels[k])).join('')}
+  </div>
+
+  <div class="setup-stop">
+    <button class="btn danger" id="acqEmergencyStop">Emergency stop — all outbound</button>
+    <div class="note sm">Stops cold email and SMS immediately. Leaves client revision automation, inbound
+      replies and STOP/opt-out processing running, because an emergency stop that also stops honouring
+      opt-outs is the opposite of safe.</div>
+  </div>`;
 }

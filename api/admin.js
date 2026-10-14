@@ -969,6 +969,60 @@ export default async function handler(req, res) {
     }
     case 'outreach-readiness':
       return res.status(200).json({ ok: true, readiness: await sendReadiness({}) });
+
+    // R25.1/25.2 — the Acquisition setup screen, and the controls behind it.
+    //
+    // Everything here is behind the same admin gate as the rest of this file.
+    // The read is one call because the screen needs all three channels at once
+    // and a half-rendered setup page is worse than a slow one.
+    case 'acq-setup': {
+      const { acquisitionSetup } = await import('../lib/acquisition-setup.js');
+      return res.status(200).json({ ok: true, setup: await acquisitionSetup({ env: process.env }) });
+    }
+    case 'acq-control': {
+      // The control validates readiness again server-side. A UI state change
+      // alone must never make an unready send possible, so this endpoint does
+      // not take "ready" as an input — it recomputes it.
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'changing the switch is a POST' });
+      const { setControl } = await import('../lib/outreach-control.js');
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      if (!body.channel || !body.mode) return res.status(400).json({ ok: false, error: 'which channel, and which mode?' });
+      const out = await setControl(body.channel, body.mode, {
+        by: body.by || 'owner',
+        reason: body.reason || '',
+        pilotTotal: body.pilotTotal != null ? Number(body.pilotTotal) : null,
+        env: process.env,
+      });
+      return res.status(out.ok ? 200 : 409).json(out);
+    }
+    case 'acq-designated': {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
+      const { setDesignatedRecipients } = await import('../lib/outreach-control.js');
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      return res.status(200).json(await setDesignatedRecipients(body.channel || 'email', body.recipients || [], { by: body.by || 'owner' }));
+    }
+    case 'acq-stop': {
+      // The emergency stop. Deliberately also accepts GET, because the one
+      // time you need it is the time a POST helper has broken.
+      const { emergencyStop } = await import('../lib/outreach-control.js');
+      return res.status(200).json(await emergencyStop({
+        by: (req.body && req.body.by) || req.query.by || 'owner',
+        reason: (req.body && req.body.reason) || req.query.reason || 'emergency stop from the dashboard',
+      }));
+    }
+    case 'acq-audit': {
+      const { controlAudit } = await import('../lib/outreach-control.js');
+      return res.status(200).json({ ok: true, audit: await controlAudit(req.query.channel || 'email', { limit: Number(req.query.limit) || 50 }) });
+    }
+    case 'acq-verify-step': {
+      // Records one step of a designated-recipient test. Facts only — this is
+      // how a channel reaches "verified with a real recipient", and there is
+      // no other way for it to get there.
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
+      const { recordVerificationStep } = await import('../lib/acquisition-readiness.js');
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      return res.status(200).json(await recordVerificationStep(body.channel || 'email', body.step, { to: body.to || null, note: body.note || '' }));
+    }
     // R1.7 — client↔repo mapping audit. `fix=1` applies only the unambiguous
     // fixes (a name GitHub itself just confirmed, a stale cached block);
     // collisions, missing repos and permission faults are reported for the

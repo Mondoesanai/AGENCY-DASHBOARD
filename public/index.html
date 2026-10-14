@@ -834,6 +834,67 @@
   @media (max-width:700px) and (prefers-reduced-motion:reduce){
     .tabbtn{transition:none;}
   }
+
+/* R25.3 — the Acquisition setup screen.
+   Built single-column first. This is the screen the owner opens when something
+   is wrong, and that happens on a phone more often than at a desk. */
+.setup-answers{display:grid;gap:10px;margin:12px 0 18px}
+@media(min-width:760px){.setup-answers{grid-template-columns:1fr 1fr;gap:10px 22px}}
+.setup-answers .sa{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line,#2a2a2a);border-radius:10px;background:var(--panel,#141414)}
+.setup-answers .sa span{font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;opacity:.65}
+.setup-answers .sa b{font-weight:600;line-height:1.5}
+
+/* Counts. `accepted` is visually the lead because it is the only one that
+   means a message really went out; the rest exist so nobody adds them to it. */
+.setup-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+.setup-counts .sc{padding:10px 12px;border:1px solid var(--line,#2a2a2a);border-radius:10px;background:var(--panel,#141414)}
+.setup-counts .sc.lead{border-color:var(--accent,#c8a24a)}
+.setup-counts .sc-n{font-size:1.6rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.setup-counts .sc-k{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;opacity:.7;margin-top:2px}
+.setup-counts .sc-m{font-size:.78rem;opacity:.72;margin-top:6px;line-height:1.45}
+
+.setup-grid{display:grid;gap:16px;margin-top:20px}
+@media(min-width:1100px){.setup-grid{grid-template-columns:repeat(3,1fr);align-items:start}}
+.setup-card{border:1px solid var(--line,#2a2a2a);border-radius:12px;padding:14px;background:var(--panel,#141414)}
+.setup-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.setup-head h3{margin:0;font-size:1.05rem}
+.setup-meaning{margin:8px 0 0;font-size:.85rem;opacity:.75;line-height:1.55}
+.setup-now{margin-top:10px;padding:9px 10px;border-radius:8px;background:rgba(255,255,255,.035);font-size:.86rem;line-height:1.55}
+.setup-verif{margin-top:8px;padding:9px 10px;border-radius:8px;font-size:.84rem;line-height:1.55;background:rgba(255,255,255,.03)}
+.setup-verif.warn{border-left:3px solid var(--warn,#d8a33a)}
+.setup-sub{margin:14px 0 8px;font-size:.84rem;text-transform:uppercase;letter-spacing:.07em;opacity:.7}
+
+.setup-blockers{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.setup-blocker{border:1px solid var(--line,#2a2a2a);border-radius:10px;padding:10px}
+.setup-blocker.theirs{opacity:.85}
+.sb-head{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.sb-head b{font-weight:600;font-size:.88rem;line-height:1.5;flex:1 1 180px}
+/* Label above value, always. A two-column dl is unreadable at 390px and this
+   is the content the owner most needs to read on a phone. */
+.sb-do{margin:9px 0 0;font-size:.84rem;line-height:1.6}
+.sb-do b{opacity:.65;font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;margin-right:4px}
+.sb-more{margin-top:8px}
+.sb-more summary{cursor:pointer;font-size:.76rem;opacity:.6;min-height:44px;display:flex;align-items:center}
+.sb-more summary:hover{opacity:.85}
+.sb-detail{margin:4px 0 0;display:grid;gap:2px}
+.sb-detail dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;opacity:.6;margin-top:7px}
+.sb-detail dd{margin:0;font-size:.83rem;line-height:1.55}
+
+.setup-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.setup-controls .btn{flex:1 1 auto;min-height:40px}
+.setup-trigger{margin-top:12px;font-size:.8rem}
+.setup-trigger summary{cursor:pointer;opacity:.75;min-height:44px;display:flex;align-items:center}
+.setup-trigger dl{margin:8px 0 0;display:grid;gap:3px}
+.setup-trigger dt{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin-top:6px}
+.setup-trigger dd{margin:0}
+.setup-trigger code{font-size:.76rem;word-break:break-word}
+
+.setup-stop{margin-top:22px;padding:14px;border:1px solid var(--neg,#8d3a3a);border-radius:12px}
+.setup-stop .btn{width:100%;min-height:46px}
+@media(min-width:760px){.setup-stop .btn{width:auto;min-width:300px}}
+.note.sm{font-size:.8rem}
+.muted.sm{font-size:.78rem;opacity:.65}
+
 </style>
 </head>
 <body>
@@ -3787,6 +3848,7 @@ async function renderAcq(){
   $('#acqTabs').onclick=(e)=>{ const b=e.target.closest('[data-acq]'); if(b){ ACQ.tab=b.dataset.acq; renderAcq(); } };
   const body=$('#acqBody');
   body.innerHTML=acqMod.renderBody(ACQ.tab, {...ACQ, loading:true});
+  if(ACQ.tab==='setup'){ const j=await acqApi('acq-setup'); ACQ.setup=j.ok?j.setup:null; ACQ.setupError=j.ok?'':(j.error||'could not read the setup'); }
   if(ACQ.tab==='contacts'){ const j=await acqLoad('contacts','contacts-list'); ACQ.contacts=j.contacts||[]; }
   if(ACQ.tab==='prospects'){ const j=await acqLoad('prospects','prospects-list'); ACQ.prospects=j.prospects||[]; ACQ.attribution=j.attribution; const s=await acqApi('settings-get'); ACQ.targetingStatus=s.settings?.targeting?.status; const c=await acqLoad('campaigns','campaigns-list'); ACQ.campaigns=c.campaigns||[]; }
   if(ACQ.tab==='inbox'){ const j=await acqLoad('inbox','replies-list'); ACQ.replies=j.replies||[]; const m=await acqApi('reply-mode'); ACQ.replyMode=m.mode; }
@@ -3801,6 +3863,37 @@ async function renderAcq(){
   $('#acqBody').addEventListener('click',(e)=>{ if(e.target.closest('[data-retry]')) renderAcq(); });
 }
 function wireAcq(){
+  // R25.2 — the switch. Every one of these POSTs is re-validated server-side;
+  // the button is an intent, not a permission.
+  document.querySelectorAll('[data-ctl]').forEach((btn)=>{
+    btn.addEventListener('click', async ()=>{
+      const mode=btn.dataset.ctl, channel=btn.dataset.ch;
+      let reason='';
+      if(mode!=='off'&&mode!=='paused'){
+        reason=prompt('Why are you starting this? (recorded in the audit trail)')||'';
+        if(!reason.trim()){ toast('A reason is required so the audit trail is worth having.','err'); return; }
+      } else {
+        reason=prompt('Why are you stopping? (optional)')||'stopped from the dashboard';
+      }
+      let pilotTotal=null;
+      if(mode==='pilot'){
+        pilotTotal=Number(prompt('How many messages, at most, for this pilot?','10'))||10;
+      }
+      btn.disabled=true;
+      const j=await acqApi('acq-control',{channel,mode,reason,pilotTotal});
+      btn.disabled=false;
+      if(j.ok){ toast('Updated.','ok'); }
+      else if(j.refused){ toast(j.error||'Refused.','err'); }
+      else { toast(j.error||'Could not change it.','err'); }
+      renderAcq();
+    });
+  });
+  document.getElementById('acqEmergencyStop')?.addEventListener('click', async ()=>{
+    if(!confirm('Stop ALL outbound cold email and SMS now?\n\nClient revisions, inbound replies and STOP processing keep running.')) return;
+    const j=await acqApi('acq-stop',{reason:'emergency stop from the dashboard'});
+    toast(j.ok?'All outbound stopped.':'Could not stop — try again.', j.ok?'ok':'err');
+    renderAcq();
+  });
   $('#acqDiscoverBtn')?.addEventListener('click', async (e)=>{
     e.target.disabled=true; $('#acqDiscoverNote').textContent='Searching OpenStreetMap…';
     const j=await acqApi('discovery-run&max=25');
