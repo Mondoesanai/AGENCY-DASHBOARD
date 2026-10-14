@@ -13,7 +13,7 @@ import { W, check, section, done } from './world.mjs';
 import { store } from '../lib/store.js';
 import {
   MODE, SENDING_MODES, PILOT_MAX_TOTAL, getControl, setControl, controlAudit,
-  setDesignatedRecipients, maySendNow, countPilotSend, emergencyStop, liveBlockers,
+  setDesignatedRecipients, maySendNow, countPilotSend, emergencyStop, liveBlockers, validRecipient,
 } from '../lib/outreach-control.js';
 import { CHANNEL, STAGE, stageFor, annotate, OWNER_ACTIONS, verificationEvidence, recordVerificationStep } from '../lib/acquisition-readiness.js';
 import { saveSender, saveSettings } from '../lib/settings.js';
@@ -273,5 +273,76 @@ for (const name of ['acq-setup', 'acq-control', 'acq-designated', 'acq-stop', 'a
 check('and the emergency stop accepts GET as well as POST',
   /case 'acq-stop'[\s\S]{0,400}req\.query\.by/.test(adminSrc),
   'the one time you need a stop is the time a POST helper has broken');
+
+
+
+// ---------------------------------------------------------------------------
+section('C14  R25.7 — nominating test recipients from the screen');
+// `?do=acq-designated` existed with nothing pointing at it, so test mode could
+// not be entered from the dashboard at all: the control refuses it while the
+// list is empty, and there was no way to make it not empty. An endpoint nobody
+// can reach is the same as no endpoint.
+const acq = await import('../public/acquisition.js');
+const emailCard = {
+  channel: 'email', designatedRecipients: [], blockers: [], sending: false,
+  stage: 'local-verified', stageLabel: 'Locally verified', stageMeaning: 'x',
+  modeLabel: 'Off', modeMeaning: 'y', verification: { designatedComplete: false, note: 'n' },
+};
+const empty = acq.renderDesignatedForm(emailCard);
+check('the form renders on the email card', /data-dsg-save="email"/.test(empty), empty.slice(0, 80));
+check('it has an input to type into', /class="dsg-input"/.test(empty));
+check('it says test mode cannot start with none nominated',
+  /test mode cannot be started/.test(empty), empty.slice(0, 200));
+check('and it is open by default when the list is empty',
+  /<details class="dsg" open>/.test(empty), 'the one state the owner must act on should not be collapsed');
+check('it warns that the messages are REAL',
+  /are <b>real<\/b>/.test(empty), 'a test send that reads as a simulation is how somebody gets emailed by accident');
+
+const filled = acq.renderDesignatedForm({ ...emailCard, designatedRecipients: ['a@b.test', 'c@d.test'] });
+check('existing recipients are shown back', /a@b\.test/.test(filled) && /c@d\.test/.test(filled));
+check('the input is pre-filled with them', /value="a@b\.test, c@d\.test"/.test(filled));
+check('and a Remove all appears only when there is something to remove',
+  /data-dsg-clear="email"/.test(filled) && !/data-dsg-clear/.test(empty));
+
+check('booking gets no form — it has no recipients',
+  acq.renderDesignatedForm({ ...emailCard, channel: 'booking' }) === '');
+check('SMS gets one, with a phone-shaped placeholder',
+  /data-dsg-save="sms"/.test(acq.renderDesignatedForm({ ...emailCard, channel: 'sms' }))
+  && /\+1972/.test(acq.renderDesignatedForm({ ...emailCard, channel: 'sms' })));
+
+section('C14b  a typo is rejected where it can be seen, not stored');
+// The list is compared against the real recipient address at send time, so an
+// entry that cannot possibly match is worse than no entry: test mode refuses
+// everybody, looks broken, and the owner goes hunting in the send path.
+check('a bare word is not an email', validRecipient(CHANNEL.EMAIL, 'bob').ok === false);
+check('and the reason says why', /not an email/.test(validRecipient(CHANNEL.EMAIL, 'bob').why));
+check('a real address is', validRecipient(CHANNEL.EMAIL, 'Bob@Example.COM').ok === true);
+check('and is normalised to lower case', validRecipient(CHANNEL.EMAIL, 'Bob@Example.COM').value === 'bob@example.com');
+check('an email is not a phone number', validRecipient(CHANNEL.SMS, 'bob@example.com').ok === false);
+check('a phone number is normalised to +E.164',
+  validRecipient(CHANNEL.SMS, '(972) 555-0143').value === '+9725550143',
+  validRecipient(CHANNEL.SMS, '(972) 555-0143').value);
+
+const mixed = await setDesignatedRecipients(CHANNEL.EMAIL, ['good@example.test', 'bob', '', 'good@example.test'], { by: 'test' });
+check('the valid one is saved', mixed.designatedRecipients.includes('good@example.test'));
+check('the typo is rejected, not silently dropped',
+  mixed.rejected.some((r) => r.value === 'bob'), JSON.stringify(mixed.rejected),
+  'a silently shortened list is how somebody believes they nominated an address they did not');
+check('a duplicate is not two recipients', mixed.designatedRecipients.length === 1, JSON.stringify(mixed.designatedRecipients));
+check('an empty string is neither saved nor reported as a rejection',
+  !mixed.rejected.some((r) => r.value === ''), JSON.stringify(mixed.rejected));
+check('and the result says what happened in words', /1 saved, 1 rejected/.test(mixed.note), mixed.note);
+
+check('a rejected entry cannot be used as a test recipient',
+  (await maySendNow(CHANNEL.EMAIL, { recipient: 'bob', env: READY_ENV })).ok === false,
+  'the whole point: it would never have matched anything');
+
+section('C14c  the screen is really wired to the endpoint');
+const pageSrc = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+check('Save posts to acq-designated', /data-dsg-save[\s\S]{0,600}acq-designated/.test(pageSrc));
+check('Remove all posts an empty list', /data-dsg-clear[\s\S]{0,400}recipients:\s*\[\]/.test(pageSrc));
+check('and removing them asks first',
+  /data-dsg-clear[\s\S]{0,300}confirm\(/.test(pageSrc),
+  'clearing the list silently disables test mode');
 
 done();

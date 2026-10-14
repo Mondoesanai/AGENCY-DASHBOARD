@@ -881,6 +881,16 @@
 .sb-detail dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;opacity:.6;margin-top:7px}
 .sb-detail dd{margin:0;font-size:.83rem;line-height:1.55}
 
+.dsg{margin-top:12px;border:1px solid var(--line,#2a2a2a);border-radius:10px;padding:10px 11px}
+.dsg summary{cursor:pointer;font-size:.84rem;font-weight:600;min-height:44px;display:flex;align-items:center}
+.dsg-why{margin:4px 0 9px;font-size:.8rem;line-height:1.55;opacity:.78}
+.dsg-list{list-style:none;margin:0 0 9px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.dsg-list li{background:rgba(255,255,255,.06);border-radius:999px;padding:.3rem .65rem;font-size:.8rem}
+.dsg-label{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;opacity:.6;margin-bottom:4px}
+.dsg-input{width:100%;min-height:44px;padding:.5rem .7rem;border-radius:8px;border:1px solid var(--line,#2a2a2a);background:var(--bg,#0e0e0e);color:inherit;font:inherit;font-size:.85rem}
+.dsg-input:focus-visible{outline:2px solid var(--accent,#c8a24a);outline-offset:1px}
+.dsg-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+.dsg-actions .btn{min-height:44px}
 .setup-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .setup-controls .btn{flex:1 1 auto;min-height:40px}
 .setup-trigger{margin-top:12px;font-size:.8rem}
@@ -3926,6 +3936,29 @@ function wireAcq(){
       if(j.ok){ toast('Updated.','ok'); }
       else if(j.refused){ toast(j.error||'Refused.','err'); }
       else { toast(j.error||'Could not change it.','err'); }
+      renderAcq();
+    });
+  });
+  // R25.7 — nominate the mailboxes a test send may reach. The endpoint
+  // existed with nothing pointing at it, so test mode could not be entered
+  // from the dashboard at all.
+  document.querySelectorAll('[data-dsg-save]').forEach((btn)=>{
+    btn.addEventListener('click', async ()=>{
+      const ch=btn.dataset.dsgSave;
+      const input=document.getElementById('dsg-'+ch);
+      const recipients=(input?.value||'').split(',').map(v=>v.trim()).filter(Boolean);
+      btn.disabled=true;
+      const j=await acqApi('acq-designated',{channel:ch,recipients});
+      btn.disabled=false;
+      toast(j.ok?(j.note||'Saved.'):(j.error||'Could not save.'), j.ok&&!(j.rejected||[]).length?'ok':'err');
+      renderAcq();
+    });
+  });
+  document.querySelectorAll('[data-dsg-clear]').forEach((btn)=>{
+    btn.addEventListener('click', async ()=>{
+      if(!confirm('Remove every test recipient? Test mode cannot run without at least one.')) return;
+      const j=await acqApi('acq-designated',{channel:btn.dataset.dsgClear,recipients:[]});
+      toast(j.ok?'Removed.':'Could not remove them.', j.ok?'ok':'err');
       renderAcq();
     });
   });

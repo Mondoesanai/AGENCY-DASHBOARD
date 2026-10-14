@@ -993,6 +993,40 @@ export function renderChannelControls(c) {
     else. It is not a simulation.</div>`;
 }
 
+/**
+ * Nominating the mailboxes a test send may reach (R25.7).
+ *
+ * `?do=acq-designated` existed with nothing pointing at it, so test mode could
+ * not be entered from the dashboard at all — the control refuses it while the
+ * list is empty, and there was no way to make it not empty. An endpoint nobody
+ * can reach is the same as no endpoint.
+ *
+ * Shown on the email and SMS cards only. Booking has no recipients.
+ */
+export function renderDesignatedForm(c) {
+  if (c.channel === 'booking') return '';
+  const list = c.designatedRecipients || [];
+  const placeholder = c.channel === 'sms' ? '+19725550143, +19725550144' : 'you@example.com, spare@example.com';
+  return `<details class="dsg" ${list.length ? '' : 'open'}>
+    <summary>Test recipients${list.length ? ` (${list.length})` : ' — none yet'}</summary>
+    <p class="dsg-why">In test mode these are the <b>only</b> ${c.channel === 'sms' ? 'numbers' : 'addresses'}
+      that may be contacted. Everyone else is refused, however eligible they look. Messages that
+      do go out are <b>real</b>.</p>
+    ${list.length
+    ? `<ul class="dsg-list">${list.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
+    : '<div class="note sm">None nominated, so test mode cannot be started.</div>'}
+    <label class="dsg-label" for="dsg-${esc(c.channel)}">Separate with commas</label>
+    <input class="dsg-input" id="dsg-${esc(c.channel)}" type="text"
+      value="${esc(list.join(', '))}" placeholder="${esc(placeholder)}"
+      autocomplete="off" spellcheck="false" />
+    <div class="dsg-actions">
+      <button class="btn sm primary" data-dsg-save="${esc(c.channel)}">Save</button>
+      ${list.length ? `<button class="btn sm ghost" data-dsg-clear="${esc(c.channel)}">Remove all</button>` : ''}
+    </div>
+  </details>`;
+}
+
+
 export function renderChannelCard(c) {
   const blocking = c.blockers.filter((b) => b.code !== 'outreach-off');
   return `<section class="setup-card">
@@ -1013,8 +1047,7 @@ export function renderChannelCard(c) {
          <ul class="setup-blockers">${blocking.map(renderBlocker).join('')}</ul>`
     : '<div class="note ok">Nothing outstanding.</div>'}
     ${renderChannelControls(c)}
-    ${c.designatedRecipients && c.designatedRecipients.length
-    ? `<div class="note sm">Test recipients: ${c.designatedRecipients.map(esc).join(', ')}</div>` : ''}
+    ${renderDesignatedForm(c)}
     ${c.productionTrigger
     ? `<details class="setup-trigger"><summary>Where this runs from</summary><dl>${
       Object.entries(c.productionTrigger).map(([k, v]) => `<dt>${esc(k)}</dt><dd><code>${esc(v)}</code></dd>`).join('')
