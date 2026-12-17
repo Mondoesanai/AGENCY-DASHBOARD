@@ -7,3 +7,5 @@ temporary screenshots
 
 .vercel
 .preview.log
+
+.env*.local
